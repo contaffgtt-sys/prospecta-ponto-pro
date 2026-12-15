@@ -15,7 +15,20 @@ type Empresa = {
   porte: string | null;
   score: number;
 };
-
+type EmpresaExterna = {
+  id: string;
+  nome: string;
+  categoria: string | null;
+  endereco: string | null;
+  bairro: string | null;
+  cidade: string | null;
+  estado: string | null;
+  cep: string | null;
+  telefone: string | null;
+  site: string | null;
+  latitude: number | null;
+  longitude: number | null;
+};
 export default function PesquisarEmpresas() {
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
   const [carregando, setCarregando] = useState(true);
@@ -23,8 +36,116 @@ export default function PesquisarEmpresas() {
   const [setor, setSetor] = useState('Todos');
   const [busca, setBusca] = useState('');
   const [adicionadas, setAdicionadas] = useState<Set<string>>(new Set());
+  const [cidade, setCidade] = useState('');
+  const [estado, setEstado] = useState('');
+  const [segmento, setSegmento] = useState('');
+  const [empresasExternas, setEmpresasExternas] = useState<EmpresaExterna[]>([]);
+  const [buscando, setBuscando] = useState(false);
+  const [erroBusca, setErroBusca] = useState<string | null>(null);
+  
+async function buscarEmpresasExternas() {
+ 
+async function adicionarEmpresaExterna(empresa: EmpresaExterna) {
+  setErroBusca(null);
 
-  useEffect(() => {
+  const nomeCidade = empresa.cidade ?? cidade.trim();
+
+  let consulta = supabase
+    .from('empresas')
+    .select('id')
+    .eq('nome', empresa.nome)
+    .eq('cidade', nomeCidade);
+
+  consulta = empresa.estado
+    ? consulta.eq('estado', empresa.estado)
+    : consulta.is('estado', null);
+
+  const { data: existente, error: erroConsulta } = await consulta
+    .limit(1)
+    .maybeSingle();
+
+  if (erroConsulta) {
+    setErroBusca('Não foi possível verificar se a empresa já existe.');
+    return;
+  }
+
+  let empresaId = existente?.id;
+
+  if (!empresaId) {
+    const { data: novaEmpresa, error } = await supabase
+      .from('empresas')
+      .insert({
+        nome: empresa.nome,
+        setor: empresa.categoria,
+        cidade: nomeCidade,
+        estado: empresa.estado,
+        site: empresa.site,
+      })
+      .select('id')
+      .single();
+
+    if (error || !novaEmpresa) {
+      setErroBusca('Não foi possível salvar a empresa.');
+      return;
+    }
+
+    empresaId = novaEmpresa.id;
+  }
+
+  const { error: erroLead } = await supabase
+    .from('leads')
+    .insert({
+      nome: `Contato — ${empresa.nome}`,
+      empresa_id: empresaId,
+      telefone: empresa.telefone,
+    });
+
+  if (erroLead) {
+    setErroBusca('Empresa salva, mas não foi possível criar o lead.');
+    return;
+  }
+
+  setAdicionadas((prev) => new Set(prev).add(empresa.id));
+  setErroBusca(null);
+}
+
+ if (!cidade.trim()) {
+    setErroBusca('Informe a cidade para pesquisar.');
+    return;
+  }
+
+  setBuscando(true);
+  setErroBusca(null);
+  setEmpresasExternas([]);
+
+  const { data, error } = await supabase.functions.invoke(
+    'buscar-empresas',
+    {
+      body: {
+        cidade: cidade.trim(),
+        estado: estado.trim(),
+        segmento: segmento.trim(),
+        nome: busca.trim(),
+      },
+    }
+  );
+
+  setBuscando(false);
+
+  if (error) {
+    setErroBusca('Não foi possível pesquisar. Verifique se a função está publicada.');
+    return;
+  }
+
+  if (data?.error) {
+    setErroBusca(data.error);
+    return;
+  }
+
+  setEmpresasExternas(data?.resultados ?? []);
+}
+
+useEffect(() => {
     (async () => {
       const { data, error } = await supabase
         .from('empresas')
@@ -88,6 +209,43 @@ export default function PesquisarEmpresas() {
         subtitle="Encontre empresas salvas na sua conta por setor e localização."
       />
 
+      <Panel title="Busca externa de empresas">
+  <div className="space-y-3">
+    <input
+      value={cidade}
+      onChange={(e) => setCidade(e.target.value)}
+      placeholder="Digite a cidade"
+      className="w-full rounded-lg border border-neon-500/20 bg-base-900 p-3 text-sm text-white"
+    />
+
+    <input
+      value={estado}
+      onChange={(e) => setEstado(e.target.value)}
+      placeholder="Estado (ex.: RS)"
+      className="w-full rounded-lg border border-neon-500/20 bg-base-900 p-3 text-sm text-white"
+    />
+
+    <input
+      value={segmento}
+      onChange={(e) => setSegmento(e.target.value)}
+      placeholder="Segmento (ex.: restaurantes)"
+      className="w-full rounded-lg border border-neon-500/20 bg-base-900 p-3 text-sm text-white"
+    />
+
+    <button
+      onClick={buscarEmpresasExternas}
+      disabled={buscando}
+      className="w-full rounded-lg bg-neon-500 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
+    >
+      {buscando ? 'Pesquisando...' : 'Pesquisar empresas'}
+    </button>
+
+    {erroBusca && (
+      <p className="text-sm text-red-400">{erroBusca}</p>
+    )}
+  </div>
+</Panel>
+
       {erro && (
         <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
           {erro}
@@ -139,6 +297,48 @@ export default function PesquisarEmpresas() {
           </div>
         </div>
       </Panel>
+
+{empresasExternas.length > 0 && (
+  <div className="mt-6">
+    <Panel title={`${empresasExternas.length} empresas externas encontradas`}>
+      <ul className="divide-y divide-neon-500/10">
+        {empresasExternas.map((empresa) => (
+          <li key={empresa.id} className="py-4">
+            <p className="text-sm font-medium text-white">
+              {empresa.nome}
+            </p>
+
+            <div className="mt-1 space-y-1 text-xs text-gray-400">
+              {empresa.categoria && <p>Categoria: {empresa.categoria}</p>}
+              {empresa.endereco && <p>Endereço: {empresa.endereco}</p>}
+              {empresa.bairro && <p>Bairro: {empresa.bairro}</p>}
+              <p>
+                {[empresa.cidade, empresa.estado].filter(Boolean).join(', ')}
+              </p>
+              {empresa.telefone && <p>Telefone: {empresa.telefone}</p>}
+              {empresa.site && (
+                <p>
+                  Site: <a href={empresa.site} target="_blank" rel="noreferrer" className="text-neon-400 underline">{empresa.site}</a>
+                </p>
+             )}
+
+<button
+  onClick={() => adicionarEmpresaExterna(empresa)}
+  disabled={adicionadas.has(empresa.id)}
+  className="mt-3 rounded-lg border border-neon-500/30 bg-neon-500/10 px-3 py-2 text-xs font-medium text-neon-300 disabled:opacity-50"
+>
+  {adicionadas.has(empresa.id)
+    ? 'Adicionada aos leads'
+    : 'Adicionar aos leads'}
+</button>
+
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  </div>
+)}
 
       <div className="mt-6">
         <Panel title={carregando ? 'Carregando...' : `${resultados.length} empresas encontradas`}>
