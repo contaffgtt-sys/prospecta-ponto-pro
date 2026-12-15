@@ -1,13 +1,8 @@
+
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
-
-if (!supabaseUrl || !supabaseAnonKey) {
-  throw new Error(
-    'Configuração do Supabase ausente. Verifique as variáveis VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.'
-  );
-}
+const supabaseUrl = 'https://neexvcumkcjoieofhcvy.supabase.co';
+const supabaseAnonKey = 'sb_publishable_DdwGZLtrg1Ih82CnvSKFFA_av1f5WHM';
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
