@@ -126,7 +126,7 @@ Deno.serve(async (req) => {
           ].filter(Boolean).join(", ") || null,
           bairro: tags["addr:suburb"] ?? null,
           cidade: tags["addr:city"] ?? cidade,
-          estado: tags["addr:state"] ?? estado || null,
+          estado: tags["addr:state"] ?? (estado || null),
           cep: tags["addr:postcode"] ?? null,
           telefone: tags.phone ?? tags["contact:phone"] ?? null,
           site: tags.website ?? tags["contact:website"] ?? null,
